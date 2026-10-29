@@ -1,0 +1,31 @@
+# Public source sample. Supply only isolated local test infrastructure.
+server:
+  address: 127.0.0.1
+  port: "${PT_REWARD_SERVER_PORT:8082}"
+spring:
+  application:
+    name: "${PT_REWARD_SPRING_APPLICATION_NAME:reward-link-api}"
+  profiles:
+    active: "${PT_REWARD_SPRING_PROFILES_ACTIVE:public}"
+  datasource:
+    url: "${PT_REWARD_SPRING_DATASOURCE_URL}"
+    username: "${PT_REWARD_SPRING_DATASOURCE_USERNAME}"
+    password: "${PT_REWARD_SPRING_DATASOURCE_PASSWORD}"
+    driver-class-name: "${PT_REWARD_SPRING_DATASOURCE_DRIVER_CLASS_NAME:org.postgresql.Driver}"
+  jpa:
+    open-in-view: "${PT_REWARD_SPRING_JPA_OPEN_IN_VIEW:false}"
+    hibernate:
+      ddl-auto: "${PT_REWARD_SPRING_JPA_HIBERNATE_DDL_AUTO:none}"
+    properties:
+      hibernate:
+        default_schema: "${PT_REWARD_SPRING_JPA_PROPERTIES_HIBERNATE_DEFAULT_SCHEMA:reward}"
+    show-sql: "${PT_REWARD_SPRING_JPA_SHOW_SQL:false}"
+jwt:
+  secret: "${PT_REWARD_JWT_SECRET}"
+  access-token-expiry: "${PT_REWARD_JWT_ACCESS_TOKEN_EXPIRY:86400000}"
+reward:
+  client:
+    user-id: "${PT_REWARD_REWARD_CLIENT_USER_ID}"
+    user-pw: "${PT_REWARD_REWARD_CLIENT_USER_PW}"
+  cleanup:
+    token-issue-log-retention-days: "${PT_REWARD_REWARD_CLEANUP_TOKEN_ISSUE_LOG_RETENTION_DAYS:7}"

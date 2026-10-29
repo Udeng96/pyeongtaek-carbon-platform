@@ -1,0 +1,89 @@
+# Public source sample. Supply only isolated local test infrastructure.
+server:
+  address: 127.0.0.1
+  port: "${PT_API_SERVER_PORT:8080}"
+spring:
+  application:
+    name: "${PT_API_SPRING_APPLICATION_NAME:carbon-neutral-platform-api}"
+  datasource:
+    url: "${PT_API_SPRING_DATASOURCE_URL}"
+    username: "${PT_API_SPRING_DATASOURCE_USERNAME}"
+    password: "${PT_API_SPRING_DATASOURCE_PASSWORD}"
+    driver-class-name: "${PT_API_SPRING_DATASOURCE_DRIVER_CLASS_NAME:org.postgresql.Driver}"
+  jpa:
+    open-in-view: "${PT_API_SPRING_JPA_OPEN_IN_VIEW:false}"
+    hibernate:
+      ddl-auto: "${PT_API_SPRING_JPA_HIBERNATE_DDL_AUTO:none}"
+    properties:
+      hibernate:
+        default_schema: "${PT_API_SPRING_JPA_PROPERTIES_HIBERNATE_DEFAULT_SCHEMA:carbon}"
+    show-sql: "${PT_API_SPRING_JPA_SHOW_SQL:false}"
+  batch:
+    job:
+      enabled: "${PT_API_SPRING_BATCH_JOB_ENABLED:false}"
+jwt:
+  secret: "${PT_API_JWT_SECRET}"
+  access-token-expiry: "${PT_API_JWT_ACCESS_TOKEN_EXPIRY:3600000}"
+  refresh-token-expiry: "${PT_API_JWT_REFRESH_TOKEN_EXPIRY:86400000}"
+app:
+  preview:
+    read-only: true
+  tree-refresh:
+    source-base-url: "${PT_API_APP_TREE_REFRESH_SOURCE_BASE_URL:http://127.0.0.1:18090}"
+    write-enabled: "${PT_API_APP_TREE_REFRESH_WRITE_ENABLED:false}"
+    dev-write-enabled: "${PT_API_APP_TREE_REFRESH_DEV_WRITE_ENABLED:false}"
+    schedule-enabled: "${PT_API_APP_TREE_REFRESH_SCHEDULE_ENABLED:false}"
+    cron: "${PT_API_APP_TREE_REFRESH_CRON:0 0 3 * * *}"
+  log:
+    user-id: "${PT_API_APP_LOG_USER_ID}"
+    user-pw: "${PT_API_APP_LOG_USER_PW}"
+ptsc:
+  base-url: "${PT_API_PTSC_BASE_URL:http://127.0.0.1:18090}"
+dashboard:
+  data-health:
+    inactive-threshold-hours: "${PT_API_DASHBOARD_DATA_HEALTH_INACTIVE_THRESHOLD_HOURS:24}"
+    pet-inactive-threshold-hours: "${PT_API_DASHBOARD_DATA_HEALTH_PET_INACTIVE_THRESHOLD_HOURS:48}"
+    solar-daytime-from-hour: "${PT_API_DASHBOARD_DATA_HEALTH_SOLAR_DAYTIME_FROM_HOUR:8}"
+    solar-daytime-to-hour: "${PT_API_DASHBOARD_DATA_HEALTH_SOLAR_DAYTIME_TO_HOUR:17}"
+petlang:
+  base-url: "${PT_API_PETLANG_BASE_URL:http://127.0.0.1:18090}"
+  api-key: "${PT_API_PETLANG_API_KEY}"
+  initial-from: "${PT_API_PETLANG_INITIAL_FROM:2025-04-03}"
+  request-interval-ms: "${PT_API_PETLANG_REQUEST_INTERVAL_MS:30000}"
+  retry-wait-ms: "${PT_API_PETLANG_RETRY_WAIT_MS:60000}"
+  max-retries: "${PT_API_PETLANG_MAX_RETRIES:3}"
+g3:
+  base-url: "${PT_API_G3_BASE_URL:http://127.0.0.1:18090}"
+  sync-cron: "${PT_API_G3_SYNC_CRON:0 0 * * * *}"
+  allowed-models: "${PT_API_G3_ALLOWED_MODELS:CARBON_DEVICE_01}"
+  initial-history-days: "${PT_API_G3_INITIAL_HISTORY_DAYS:30}"
+  client-cd: "${PT_API_G3_CLIENT_CD}"
+  site-cd: "${PT_API_G3_SITE_CD}"
+  raw-window-hours: "${PT_API_G3_RAW_WINDOW_HOURS:48}"
+  api-key: "${PT_API_G3_API_KEY}"
+vworld:
+  domain: "${PT_API_VWORLD_DOMAIN:http://127.0.0.1:18090}"
+  api:
+    SEARCH:
+      url: "${PT_API_VWORLD_API_SEARCH_URL:http://127.0.0.1:18090}"
+      service: "${PT_API_VWORLD_API_SEARCH_SERVICE:search}"
+      request: "${PT_API_VWORLD_API_SEARCH_REQUEST:search}"
+      type: "${PT_API_VWORLD_API_SEARCH_TYPE:place}"
+    ADDRESS:
+      url: "${PT_API_VWORLD_API_ADDRESS_URL:http://127.0.0.1:18090}"
+      service: "${PT_API_VWORLD_API_ADDRESS_SERVICE:address}"
+      request: "${PT_API_VWORLD_API_ADDRESS_REQUEST:getAddress}"
+      type: "${PT_API_VWORLD_API_ADDRESS_TYPE:both}"
+    COORDINATES:
+      url: "${PT_API_VWORLD_API_COORDINATES_URL:http://127.0.0.1:18090}"
+      service: "${PT_API_VWORLD_API_COORDINATES_SERVICE:search}"
+      request: "${PT_API_VWORLD_API_COORDINATES_REQUEST:search}"
+      type: "${PT_API_VWORLD_API_COORDINATES_TYPE:address}"
+  params:
+    key: "${PT_API_VWORLD_PARAMS_KEY}"
+    version: "${PT_API_VWORLD_PARAMS_VERSION:2.0}"
+    crs: "${PT_API_VWORLD_PARAMS_CRS}"
+    size: "${PT_API_VWORLD_PARAMS_SIZE:100}"
+    page: "${PT_API_VWORLD_PARAMS_PAGE:1}"
+    format: "${PT_API_VWORLD_PARAMS_FORMAT:json}"
+    errorformat: "${PT_API_VWORLD_PARAMS_ERRORFORMAT:json}"

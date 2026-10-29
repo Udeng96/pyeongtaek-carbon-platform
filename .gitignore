@@ -1,0 +1,13 @@
+.git/
+**/.gradle/
+**/build/
+**/node_modules/
+**/.env
+**/.env.*
+!**/.env.example
+**/application-local.yml
+**/application-secret.yml
+**/*.log
+**/*.jar
+**/*.zip
+**/__pycache__/
