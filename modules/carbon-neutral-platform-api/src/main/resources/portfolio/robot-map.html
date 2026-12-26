@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>수거 장비 상태 · 공개용 데모</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5fa;font:16px system-ui,sans-serif;color:#193a5b}main{max-width:1000px;margin:auto;padding:32px 24px}h1{margin:0 0 8px;font-size:28px}p{color:#53687f;line-height:1.6}nav{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0}button{font:inherit;cursor:pointer;border:1px solid #c6d5e5;border-radius:9px;background:white;color:#193a5b;padding:10px 15px}button[aria-pressed=true]{background:#1c68b1;color:#fff;border-color:#1c68b1}.layout{display:grid;grid-template-columns:2fr 1fr;gap:16px}.map,.detail{background:white;border:1px solid #d8e3ed;border-radius:16px;padding:20px}.plane{position:relative;aspect-ratio:1.25;background-color:#eaf1f6;background-image:linear-gradient(#cfdfed 1px,transparent 1px),linear-gradient(90deg,#cfdfed 1px,transparent 1px);background-size:10% 10%;border-radius:10px;overflow:hidden}.marker{position:absolute;transform:translate(-50%,-50%);border:3px solid white;border-radius:50%;height:42px;width:42px;padding:0;background:#187d70;color:white;box-shadow:0 3px 10px #193a5b45;font-size:14px;font-weight:bold}.marker.stale{background:#9d5131}.marker.cached{outline:2px dashed #485d78}.marker.selected{box-shadow:0 0 0 4px #1c68b1}.label{font-size:13px;color:#53687f}.detail h2{font-size:20px;margin:0 0 18px}dl{line-height:1.5}dt{font-size:13px;color:#53687f;margin-top:12px}dd{margin:3px 0;font-weight:600}.legend{display:flex;gap:13px;font-size:12px;flex-wrap:wrap;margin-top:12px}.dot{display:inline-block;width:10px;height:10px;border-radius:100%;margin-right:4px;background:#187d70}.dot.stale{background:#9d5131}.dot.cached{background:none;border:1px dashed #485d78}@media(max-width:650px){.layout{grid-template-columns:1fr}}
+</style></head>
+<body><main><h1>수거 장비 상태 모니터링</h1><p>실제 지도·좌표·운영 정보는 사용하지 않습니다. 가상의 위치 평면에서 수신 상태와 마지막 위치를 구분하는 공개용 데모입니다.</p>
+<nav aria-label="장애 시나리오"><button data-scene="healthy" aria-pressed="true">정상 조회</button><button data-scene="transient" aria-pressed="false">일시 장애</button><button data-scene="stale" aria-pressed="false">장기 미수신</button></nav>
+<p id="message" role="status">데이터 조회 중</p><div class="layout"><section class="map"><div class="plane" id="plane" aria-label="가상 장비 위치"></div><div class="legend"><span><i class="dot"></i>수신 유지</span><span><i class="dot stale"></i>미수신</span><span><i class="dot cached"></i>이전 위치</span></div></section><section class="detail"><h2 id="name">장비를 선택하세요</h2><dl id="fields"></dl></section></div></main>
+<script>
+let selected=null, devices=[], request;
+const $=id=>document.getElementById(id);
+function render(){
+  $('plane').replaceChildren(); $('fields').replaceChildren();
+  for(const device of devices){
+    if(!device.lastPoint)continue;
+    const el=document.createElement('button');
+    el.className='marker'+(device.reception==='STALE'?' stale':'')+(!device.pointIsCurrent?' cached':'')+(selected===device.id?' selected':'');
+    el.style.left=device.lastPoint.x+'%';el.style.top=device.lastPoint.y+'%';
+    el.textContent=device.id.slice(-1);el.setAttribute('aria-label',device.id+' 상세 정보');
+    el.setAttribute('aria-pressed',String(selected===device.id));
+    el.onclick=()=>{selected=device.id;render();[...$('plane').children].find(x=>x.getAttribute('aria-pressed')==='true')?.focus()};$('plane').append(el);
+  }
+  const item=devices.find(d=>d.id===selected);
+  $('name').textContent=item?item.id:'장비를 선택하세요';
+  if(!item)return;
+  const rows=[['수신 상태',item.reception==='CURRENT'?'수신 유지':'미수신'],['마지막 동작',item.motion],['좌표',item.lastPoint?item.lastPoint.x+', '+item.lastPoint.y:'없음'],['위치 정보',item.pointIsCurrent?'최근 수신 위치':'이전 위치'],['마지막 수신',item.lastObservedAt]];
+  for(const [key,value] of rows){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=key;dd.textContent=value;$('fields').append(dt,dd)}
+}
+async function load(scenario){
+  request?.abort();const own=new AbortController();request=own;
+  $('message').textContent='조회 중';document.querySelectorAll('[data-scene]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.scene===scenario)));
+  try{
+    const res=await fetch('robots?scenario='+encodeURIComponent(scenario),{signal:own.signal,cache:'no-store'});
+    if(!res.ok)throw new Error('Demo API unavailable');
+    const snapshot=await res.json();if(own!==request)return;
+    devices=snapshot.devices;selected=devices.some(x=>x.id===selected)?selected:devices[0]?.id;
+    $('message').textContent=snapshot.latestAttemptSucceeded?'조회 성공 · 현재 수신값':'조회 실패 · 마지막 성공 데이터 유지';render()
+  }catch(e){if(own===request&&!own.signal.aborted){devices=[];selected=null;render();$('message').textContent='데모 API를 사용할 수 없습니다.'}}
+}
+document.querySelectorAll('[data-scene]').forEach(b=>b.onclick=()=>load(b.dataset.scene));load('healthy');
+</script></body></html>
