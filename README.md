@@ -1,4 +1,4 @@
-# 평택 탄소중립 플랫폼 · 리워드 연계 백엔드
+# 평택 탄소중립 플랫폼 · 리워드 및 GIS
 
 탄소·에너지·시설 데이터를 수집하고 집계하는 API와, 시민 활동 리워드를 외부 포인트 서비스에 연결하는 백엔드입니다.
 
@@ -42,7 +42,27 @@ flowchart LR
     E --> G
 ```
 
-전체 운영 브랜치 동기화는 아니며, 별도 프론트엔드와 리워드 모듈의 최근 변경은 이번 반영에 포함하지 않았습니다.
+전체 운영 브랜치 동기화가 아닌 공개 가능 소스의 선별 반영입니다.
+
+### 이동하는 장비의 마커와 팝업 유지
+
+React Query로 15초마다 상태를 조회합니다. Cesium 데이터소스는 장비 식별자 목록이 달라질 때만 다시 만들고, 좌표 변경에서는 기존 Entity의 위치만 갱신합니다. Zustand의 선택 상태와 마지막 위치 표시를 연동합니다.
+
+```mermaid
+flowchart LR
+  A[15초 상태 조회] --> B{장비 구성 변경?}
+  B -->|변경| C[데이터소스 재구성]
+  B -->|동일| D[기존 Entity 위치 갱신]
+  C --> E[마커·선택 상태]
+  D --> E
+  E --> F[상태 및 마지막 위치 팝업]
+```
+
+- [프론트엔드 원본 선별본](modules/carbon-neutral-platform-frontend) — API hook, Zustand store, 시설 선택, 지도 범례·상태 팝업, MapView 원본 코드 발췌
+- [RewardSendService.java](modules/send_reward/src/main/java/com/pyeongtaek/sendreward/service/RewardSendService.java) — 연계 대상 판정 및 미연계 요청의 외부 송신 생략
+- [RewardSendIntegrationTest.java](modules/send_reward/src/test/java/com/pyeongtaek/sendreward/service/RewardSendIntegrationTest.java) — 실제 송신/미연계 결과 분리 검증 코드
+
+미연계 요청에서 반환하는 226은 수신측 반복 전송 방지를 위한 응답이며 실제 포인트 적립 완료를 의미하지 않습니다.
 
 ## 모듈 구성
 
@@ -145,6 +165,6 @@ gradle bootJar
 
 운영 설정·인증정보·실데이터·운영 점검 기록·배포 자동화·Git 이력은 포함하지 않았습니다. 외부 주소는 로컬 예제 주소로 바꾸고, 테스트의 식별자는 가상 값으로 정리했습니다.
 
-이 저장소는 **세 백엔드 모듈의 소스와 테스트 코드**를 제공합니다. 별도 프론트엔드 원본은 포함하지 않습니다. API의 원본 구조에는 `/carbon` 화면을 함께 배포하는 경로가 있지만, 완전한 화면 자산이 없어 해당 정적 파일은 제외했습니다.
+이 저장소는 **세 백엔드 모듈의 소스·테스트와 선별한 프론트엔드 원본**을 제공합니다. 프론트엔드는 완전한 빌드 패키지가 아니며, 운영 지도 키·좌표·이미지 자산과 전체 MapView는 포함하지 않습니다.
 
 원본 서비스와의 차이 및 실행 제한은 [소스 범위](docs/SOURCE_SCOPE.md)에 정리했습니다. 별도 라이선스는 부여하지 않았습니다.

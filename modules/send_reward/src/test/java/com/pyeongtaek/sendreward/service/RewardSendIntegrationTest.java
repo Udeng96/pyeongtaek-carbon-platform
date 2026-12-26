@@ -36,12 +36,32 @@ class RewardSendIntegrationTest {
         jdbc.execute("TRUNCATE reward.reward_send_log, reward.reward_activity RESTART IDENTITY");
         props.setServiceCd("");
     }
-    long insert(String code) {
-        return jdbc.queryForObject("INSERT INTO reward.reward_activity(rew_id,act_id,act_data,did_id,lnk_tgt,grnt_dvn,amt,reg_dt,reward_cd) VALUES('r'||nextval('reward.test_ids'),'G40101','test','did:example:synthetic-user-0002','G4','1',10,now(),?) RETURNING id",Long.class,code);
+    long insert(String code) { return insert(code,"G4"); }
+    long insert(String code,String lnkTgt) {
+        return jdbc.queryForObject("INSERT INTO reward.reward_activity(rew_id,act_id,act_data,did_id,lnk_tgt,grnt_dvn,amt,reg_dt,reward_cd) VALUES('r'||nextval('reward.test_ids'),'G40101','test','did:example:synthetic-user-0002',?,'1',10,now(),?) RETURNING id",Long.class,lnkTgt,code);
     }
     CityCubeClient.EarnResult response(int status) {
         return new CityCubeClient.EarnResult(status,null,null,"{\"status\":"+status+"}","G5 응답");
     }
+    @Test void notLinkedServiceReturnsSuccessWithoutCallingG5() {
+        long id=insert("RECYCLE_REWARD","G1");
+        var result=service.send(id);
+        assertEquals("SUCCESS",result.status()); assertEquals(226,result.httpStatus());
+        assertEquals("리워드 서비스 준비중입니다",result.message());
+        assertEquals(1,result.attempts()); assertNull(result.txId());
+        assertEquals("SERVICE_NOT_READY",jdbc.queryForObject("SELECT error_code FROM reward.reward_send_log",String.class));
+        verifyNoInteractions(client);
+    }
+
+    @Test void linkedG3IsSentToG5() {
+        long id=insert("CHECK_HEALTH","G3");
+        when(client.earn(any())).thenReturn(new CityCubeClient.EarnResult(200,null,777L,"{\"txId\":777}",null));
+        var result=service.send(id);
+        assertEquals("SUCCESS",result.status()); assertEquals(777L,result.txId());
+        assertEquals("G3",jdbc.queryForObject("SELECT request_body::json->>'serviceCd' FROM reward.reward_send_log",String.class));
+        verify(client,times(1)).earn(any());
+    }
+
     @Test void successIsYAndSameActivityIsNotSentAgain() {
         long id=insert("RECYCLE_REWARD");
         when(client.earn(any())).thenReturn(new CityCubeClient.EarnResult(200,null,123L,"{\"txId\":123}",null));

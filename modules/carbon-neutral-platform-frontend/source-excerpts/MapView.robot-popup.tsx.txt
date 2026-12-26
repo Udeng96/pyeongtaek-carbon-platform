@@ -1,0 +1,35 @@
+      {/* 수거로봇 팝업 — 마커를 따라 움직인다 */}
+      {featurePopup &&
+        popupScreenPos &&
+        featurePopup.type === 'robot' &&
+        (() => {
+          const robot = robots.find((r) => r.id === featurePopup.props['코드'])
+          if (!robot) return null
+          // 마커 오른쪽에 띄우되, 화면 밖으로 나가면 왼쪽으로 넘긴다 (팝업 폭 w-75 = 300px).
+          const W = 300
+          const right = popupScreenPos.x + 28
+          const left = right + W > containerW - 8 ? popupScreenPos.x - W - 28 : right
+          return (
+            <div
+              className="z-gis absolute"
+              style={{
+                left: Math.max(left, 8),
+                top: Math.min(Math.max(popupScreenPos.y - 40, 8), Math.max(containerH - 380, 8)),
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <GisLayerRobot
+                id={robot.id}
+                live={robot.live}
+                status={robot.status}
+                lat={robot.lat}
+                lon={robot.lon}
+                battery={robot.battery}
+                updatedAt={robot.updatedAt}
+                lastKnownPosition={robot.lastKnownPosition}
+                onClose={() => setFeaturePopup(null)}
+              />
+            </div>
+          )
+        })()}
+

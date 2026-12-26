@@ -20,6 +20,10 @@ import org.springframework.util.StringUtils;
 public class RewardSendService {
     @Value("${send.retry-interval-ms:3000}") private long retryIntervalMs;
     @Value("${send.max-concurrent:4}") private int maxConcurrent;
+
+    /** G5 적립을 실제로 수행하는 연계대상. 그 밖(G1)은 호출하지 않고 준비중으로 거절한다. */
+    private static final java.util.Set<String> ENABLED_SERVICES = java.util.Set.of("G3","G4");
+    private static final String NOT_READY_MESSAGE = "리워드 서비스 준비중입니다";
     private java.util.concurrent.Semaphore permits;
     private final javax.sql.DataSource dataSource;
     private final RewardBatchLock lock;
@@ -94,7 +98,8 @@ public class RewardSendService {
             // 최초 time 할당까지 커밋된 원본과 정확히 같은 요청을 보낸다.
             try { request = mapper.readValue(row.getRequestBody(),ReqPointEarn.class); }
             catch (Exception e) { throw new IllegalStateException("선기록 요청 복원 실패",e); }
-            EarnResult response = valid(request) ? client.earn(request)
+            EarnResult response = !ENABLED_SERVICES.contains(activity.getLnkTgt()) ? notReady(activity)
+                    : valid(request) ? client.earn(request)
                     : new EarnResult(400,"LOCAL_VALIDATION",null,null,"필수 적립 값 누락 또는 금액/시간 오류");
             SendResult verdict = judge(response);
             logs.finishAttempt(row.getLogId(),id,verdict,response);
@@ -121,6 +126,18 @@ public class RewardSendService {
             }
         }
         throw new IllegalStateException("도달할 수 없는 시도 횟수");
+    }
+
+    /**
+     * 아직 연계하지 않는 사업. G5 를 호출하지 않고 성공으로 확정한다.
+     * 송신측이 실패로 보고 재전송하지 않도록 200 계열(226)로 돌려주되, 실제 적립은 일어나지 않는다.
+     * 200 을 쓰면 수신 모듈이 message 를 "적립 성공" 으로 덮어써 사유가 가려지므로 226 을 쓴다.
+     * 적립된 건과 구분하려면 error_code = SERVICE_NOT_READY 로 조회한다.
+     */
+    private EarnResult notReady(RewardActivity a) {
+        log.warn("[RewardSend] 미연계 사업 - G5 미호출, 성공 응답 반환 id={}, rewId={}, lnkTgt={}",
+                a.getId(), a.getRewId(), a.getLnkTgt());
+        return new EarnResult(226,"SERVICE_NOT_READY",null,"{\"serviceNotReady\":true}",NOT_READY_MESSAGE);
     }
 
     private ReqPointEarn request(RewardActivity a) {

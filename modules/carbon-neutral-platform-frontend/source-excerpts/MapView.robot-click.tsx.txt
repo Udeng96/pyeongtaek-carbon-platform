@@ -1,0 +1,28 @@
+          // 수거로봇 마커: 팝업 + active 이미지 전환 (재클릭 시 토글)
+          const robotMap = robotEntityMap.current
+          if ([...robotMap.values()].includes(entity) && entity.billboard) {
+            const props = entity.properties?.getValue(Cesium.JulianDate.now()) ?? {}
+            const code = props['코드'] ?? null
+            if (featurePopup?.type === 'robot' && featurePopup.props['코드'] === code) {
+              entity.billboard.image = new Cesium.ConstantProperty(robotIcon)
+              setFeaturePopup(null)
+              return
+            }
+            robotMap.forEach((e) => {
+              if (e.billboard) e.billboard.image = new Cesium.ConstantProperty(robotIcon)
+            })
+            entity.billboard.image = new Cesium.ConstantProperty(robotActiveIcon)
+            centerMarker(entity)
+            setSelectedPetCode(null)
+            setSelectedBuildingCode(null)
+            setSelectedSolarPlantSeq(null)
+            setFeaturePopup({
+              title: '수거로봇 정보',
+              props: { 코드: code },
+              worldPos: entity.position?.getValue(Cesium.JulianDate.now()) ?? pickWorldPos(),
+              type: 'robot',
+            })
+            return
+          }
+
+          // 탄소포집기 마커
