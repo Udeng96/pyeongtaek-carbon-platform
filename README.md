@@ -24,7 +24,25 @@ flowchart LR
 
 장비 상태 조회가 한 번 실패했다고 정상 장비까지 미수신으로 바뀌지 않도록 마지막 성공 수신값을 유지하고, 경과 시간에 따라 상태를 판정하는 방식으로 개선했습니다. 수거 장비 위치와 상태를 지도에서 조회하는 화면도 연계했습니다.
 
-> 최신 업무 구현의 설명은 포트폴리오용 요약입니다. 공개 저장소에 신규 사내 소스나 운영 설정을 추가한 것은 아닙니다.
+**2026.12 코드 갱신** — 실제 개발 원본의 최근 수거 장비 상태 조회 변경분을 선별 반영했습니다. 외부 연결 헤더·경로와 운영 DB 식별자는 공개용 대체값으로 변경했습니다.
+
+- [PetlangRobotService.java](modules/carbon-neutral-platform-api/src/main/java/com/pyeongtaek/carbon/service/PetlangRobotService.java) — 공유 캐시 15초, `tryLock()`, 마지막 시도·성공 시각 분리, 5분 수신 유예
+- [FacilityController.java](modules/carbon-neutral-platform-api/src/main/java/com/pyeongtaek/carbon/controller/FacilityController.java) — 등록 장비 목록과 수집 범위 분리, 로봇 상태 API
+- [PetlangRobot.java](modules/carbon-neutral-platform-api/src/main/java/com/pyeongtaek/carbon/entity/petlang/PetlangRobot.java) · [Repository](modules/carbon-neutral-platform-api/src/main/java/com/pyeongtaek/carbon/repository/petlang/PetlangRobotRepository.java) — 장비별 마지막 상태 저장
+
+```mermaid
+flowchart LR
+    A[화면 조회] --> B{공유 캐시 확인}
+    B -->|유효| E[마지막 성공값]
+    B -->|갱신 필요| C[단일 갱신 잠금]
+    C --> D{외부 조회}
+    D -->|성공| F[장비별 상태 갱신]
+    D -->|실패| E
+    F --> G[수신 상태·마지막 위치 표시]
+    E --> G
+```
+
+전체 운영 브랜치 동기화는 아니며, 별도 프론트엔드와 리워드 모듈의 최근 변경은 이번 반영에 포함하지 않았습니다.
 
 ## 모듈 구성
 

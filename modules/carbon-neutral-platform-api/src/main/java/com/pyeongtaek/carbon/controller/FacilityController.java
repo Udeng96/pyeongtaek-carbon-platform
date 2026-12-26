@@ -3,6 +3,7 @@ package com.pyeongtaek.carbon.controller;
 import com.pyeongtaek.carbon.entity.g3.G3Device;
 import com.pyeongtaek.carbon.repository.g3.G3DeviceRepository;
 import com.pyeongtaek.carbon.repository.petlang.PetlangMachineRepository;
+import com.pyeongtaek.carbon.service.PetlangRobotService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -22,7 +23,14 @@ public class FacilityController {
 
     private final PetlangMachineRepository petlangMachineRepository;
     private final G3DeviceRepository g3DeviceRepository;
-    private final com.pyeongtaek.carbon.service.G3DataService g3Data;
+    private final PetlangRobotService petlangRobotService;
+
+    /**
+     * 표시할 등록 장비와 실제 수집 대상의 범위를 구분한다.
+     * 측정값이 없는 등록 장비도 목록에서 유지한다.
+     */
+    private static final String SOIL_MODEL = "SOIL_ANALYZER_01";
+    private static final List<String> CARBON_MODELS = List.of("CARBON_DEVICE_01", "CARBON_CAPTURE_01");
 
     @Operation(summary = "G4 PET 수거기 목록")
     @GetMapping("/pet-collectors")
@@ -43,26 +51,30 @@ public class FacilityController {
             .toList();
     }
 
-    /**
-     * 모델명을 박아 두면 개발·시험 장비까지 화면에 나온다. 운영 장비를 가리는 기준은
-     * g3.allowed-models 한 곳에 있으므로 그것을 따른다 (데이터 건강도도 같은 기준이다).
-     */
     @Operation(summary = "G3 탄소포집기 목록")
     @GetMapping("/carbon-collectors")
     public List<Map<String, Object>> getCarbonCollectors() {
-        var allowed = g3Data.models();
         return g3DeviceRepository.findAll().stream()
-            .filter(d -> allowed.contains(d.getModelId()))
+            .filter(d -> CARBON_MODELS.contains(d.getModelId()))
             .map(this::toDeviceRow)
             .toList();
+    }
+
+    /**
+     * 현재 상태 및 마지막 확인 위치를 조회한다.
+     * 위치와 갱신 시각을 함께 반환하고 미확인 위치는 null일 수 있다.
+     */
+    @Operation(summary = "G4 수거로봇 현재 상태")
+    @GetMapping("/robots")
+    public List<Map<String, Object>> getRobots() {
+        return petlangRobotService.getRobots();
     }
 
     @Operation(summary = "G3 토양IoT 목록")
     @GetMapping("/soil-iots")
     public List<Map<String, Object>> getSoilIots() {
-        var allowed = g3Data.models();
         return g3DeviceRepository.findAll().stream()
-            .filter(d -> allowed.contains(d.getModelId()) && "SOIL_ANALYZER_01".equals(d.getModelId()))
+            .filter(d -> SOIL_MODEL.equals(d.getModelId()))
             .map(this::toDeviceRow)
             .toList();
     }
