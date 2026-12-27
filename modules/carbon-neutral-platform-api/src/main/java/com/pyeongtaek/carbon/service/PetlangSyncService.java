@@ -46,7 +46,12 @@ public class PetlangSyncService {
     @PostConstruct
     public void init() {
         if (readOnlyPreview) return;
+        // 타임아웃이 없으면 응답이 오지 않을 때 소켓 읽기에서 무한 대기한다.
+        var factory = new org.springframework.http.client.SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(10_000);
+        factory.setReadTimeout(30_000);
         this.restClient = restClientBuilder
+                .requestFactory(factory)
                 .baseUrl(baseUrl)
                 .defaultHeader("X-Partner-Key", apiKey)
                 .defaultHeader(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE)

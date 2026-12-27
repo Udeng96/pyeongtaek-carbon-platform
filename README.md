@@ -191,3 +191,8 @@ flowchart LR
     F --> H
     G --> H
 ```
+
+### 수집 요청 대기 제한과 시설 목록 분리
+
+- [PetlangSyncService.java](modules/carbon-neutral-platform-api/src/main/java/com/pyeongtaek/carbon/service/PetlangSyncService.java) — 최신 원본의 HTTP 연결 및 읽기 타임아웃 적용. 기존 공개용 읽기 전용 시작 설정은 유지합니다.
+- [G3FacilityVisibilityTest.java](modules/carbon-neutral-platform-api/src/test/java/com/pyeongtaek/carbon/service/G3FacilityVisibilityTest.java) — 수집 대상이 아닌 등록 장비도 모델별 표시 목록에는 포함되는지, 미분류 모델은 제외되는지 검증합니다. 이미 반영된 최신 FacilityController와 맞추기 위해 원본 테스트의 생성자 mock 인자만 추가했습니다.
