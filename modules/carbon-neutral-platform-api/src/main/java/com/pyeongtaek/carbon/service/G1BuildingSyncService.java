@@ -37,6 +37,9 @@ public class G1BuildingSyncService {
 
 
     private static final int PAGE_SIZE = 200;
+    private static final int MAX_PAGES = 100;
+    private static final java.util.regex.Pattern PYEONGTAEK =
+            java.util.regex.Pattern.compile("(^|\\s)평택시(\\s|$)");
 
     /** 월별 적재 시작 월 */
     private static final YearMonth MONTHLY_FROM = YearMonth.of(2026, 1);
@@ -249,6 +252,10 @@ public class G1BuildingSyncService {
         log.info("[G1BuildingSync] KREMS 초기 일괄 동기화 완료");
     }
 
+    private static long countPyeongtaek(List<String> addrs) {
+        return addrs.stream().filter(a -> a != null && PYEONGTAEK.matcher(a).find()).count();
+    }
+
     // ── 페이지네이션 헬퍼 ─────────────────────────────────────
     private <T> List<T> fetchAllPages(Function<Integer, PagedResult<T>> fetcher) {
         return fetchAllPages(fetcher, 1);
@@ -262,7 +269,10 @@ public class G1BuildingSyncService {
             if (page == null || page.getList() == null || page.getList().isEmpty()) break;
             all.addAll(page.getList());
             if (all.size() >= page.getTotalCnt()) break;
-            pageNo++;
+            if (++pageNo - startPage >= MAX_PAGES) {
+                throw new IllegalStateException("페이지 상한 %d 초과 — 제공처 totalCnt 확인 필요 (받은 %d건 / totalCnt %d)"
+                        .formatted(MAX_PAGES, all.size(), page.getTotalCnt()));
+            }
         }
         return all;
     }
@@ -288,9 +298,15 @@ public class G1BuildingSyncService {
                             .syncedAt(LocalDateTime.now())
                             .build())
                     .toList();
+            long pyeongtaek = countPyeongtaek(entities.stream().map(BemsComplex::getAddr).toList());
+            if (pyeongtaek == 0 && bemsComplexRepo.count() > 0) {
+                log.error("[G1BuildingSync] bems_complex 응답 {}건에 평택시 단지가 없어 교체하지 않는다 — 기존 유지",
+                        entities.size());
+                return;
+            }
             bemsComplexRepo.deleteAllInBatch();
             bemsComplexRepo.saveAll(entities);
-            log.debug("[G1BuildingSync] bems_complex 동기화 완료: {}건", entities.size());
+            log.debug("[G1BuildingSync] bems_complex 동기화 완료: {}건 (평택 {}건)", entities.size(), pyeongtaek);
         } catch (Exception e) {
             log.error("[G1BuildingSync] bems_complex 실패: {}", e.getMessage());
         }
@@ -475,9 +491,15 @@ public class G1BuildingSyncService {
                             .syncedAt(LocalDateTime.now())
                             .build())
                     .toList();
+            long pyeongtaek = countPyeongtaek(entities.stream().map(KremsPlant::getAddr).toList());
+            if (pyeongtaek == 0 && kremsPlantRepo.count() > 0) {
+                log.error("[G1BuildingSync] krems_plant 응답 {}건에 평택시 발전소가 없어 교체하지 않는다 — 기존 유지",
+                        entities.size());
+                return;
+            }
             kremsPlantRepo.deleteAllInBatch();
             kremsPlantRepo.saveAll(entities);
-            log.debug("[G1BuildingSync] krems_plant 동기화 완료: {}건", entities.size());
+            log.debug("[G1BuildingSync] krems_plant 동기화 완료: {}건 (평택 {}건)", entities.size(), pyeongtaek);
         } catch (Exception e) {
             log.error("[G1BuildingSync] krems_plant 실패: {}", e.getMessage());
         }

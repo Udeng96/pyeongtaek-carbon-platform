@@ -168,3 +168,7 @@ gradle bootJar
 이 저장소는 **세 백엔드 모듈의 소스·테스트와 선별한 프론트엔드 원본**을 제공합니다. 프론트엔드는 완전한 빌드 패키지가 아니며, 운영 지도 키·좌표·이미지 자산과 전체 MapView는 포함하지 않습니다.
 
 원본 서비스와의 차이 및 실행 제한은 [소스 범위](docs/SOURCE_SCOPE.md)에 정리했습니다. 별도 라이선스는 부여하지 않았습니다.
+
+## 추가 코드 사례: 수집 데이터 보호
+
+[G1BuildingSyncService.java](modules/carbon-neutral-platform-api/src/main/java/com/pyeongtaek/carbon/service/G1BuildingSyncService.java)의 실제 개발 브랜치 변경을 반영했습니다. 페이지 조회 상한으로 끝없이 반복되는 요청을 방지하고, 빈 응답 또는 대상 지역이 없는 응답으로 기존 단지·발전소 데이터를 교체하지 않습니다. 기존 읽기 전용 검토 설정은 유지합니다.
