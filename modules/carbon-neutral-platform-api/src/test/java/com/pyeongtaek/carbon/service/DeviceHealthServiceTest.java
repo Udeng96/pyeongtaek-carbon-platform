@@ -41,24 +41,24 @@ class DeviceHealthServiceTest {
         var map = new LinkedHashMap<String, Object>();
         map.put("id", id);
         map.put("name", name);
-        map.put("location", "경기 평택시");
-        map.put("lat", 37.0);
-        map.put("lng", 127.0);
+        map.put("location", "가상 지역");
+        map.put("lat", 0.0);
+        map.put("lng", 0.0);
         map.put("received_at", receivedAt == null ? null : Timestamp.valueOf(receivedAt));
         for (int i = 0; i < extra.length; i += 2) map.put((String) extra[i], extra[i + 1]);
         return map;
     }
 
     private static DeviceHealthService service(NamedParameterJdbcTemplate jdbc) {
-        var service = new DeviceHealthService(jdbc, mock(G3DataService.class));
+        var service = new DeviceHealthService(jdbc);
         ReflectionTestUtils.setField(service, "inactiveThresholdHours", 24L);
-        ReflectionTestUtils.setField(service, "petInactiveThresholdHours", 48L);
+        ReflectionTestUtils.setField(service, "petInactiveThresholdDays", 7L);
         ReflectionTestUtils.setField(service, "solarFromHour", 8);
         ReflectionTestUtils.setField(service, "solarToHour", 17);
         return service;
     }
 
-    /** 저장이 안 됐으면 미수신, 저장은 됐는데 값이 이상하면 오류 (2026-09-28 기준) */
+    /** 저장이 안 됐으면 미수신, 저장은 됐는데 값이 이상하면 오류 */
     @Test void separatesMissingDataFromBadValues() {
         var jdbc = mock(NamedParameterJdbcTemplate.class);
         var fresh = LocalDateTime.now().minusHours(1);
@@ -66,15 +66,15 @@ class DeviceHealthServiceTest {
         when(jdbc.queryForList(anyString(), anyMap())).thenAnswer(call -> {
             String sql = call.getArgument(0);
             if (sql.contains("bems_stat_hourly")) return List.of(
-                    row("2324", "건물-정상", fresh, "bad", false),
-                    row("2312", "건물-저장없음", null, "bad", false),
-                    row("2305", "건물-음수", fresh, "bad", true));
+                    row("fixture-1", "건물-정상", fresh, "bad", false),
+                    row("fixture-2", "건물-저장없음", null, "bad", false),
+                    row("fixture-3", "건물-음수", fresh, "bad", true));
             if (sql.contains("krems_plant")) return List.of(
-                    row("483", "태양광-정상", fresh, "missing", false, "bad", false),
-                    row("484", "태양광-수신기록없음", null, "missing", false, "bad", false),
-                    row("485", "태양광-0과null", fresh, "missing", false, "bad", true),
-                    row("486", "태양광-그시각행없음", fresh, "missing", true, "bad", true),
-                    row("487", "태양광-오래됨", stale, "missing", false, "bad", true));
+                    row("fixture-4", "태양광-정상", fresh, "missing", false, "bad", false),
+                    row("fixture-5", "태양광-수신기록없음", null, "missing", false, "bad", false),
+                    row("fixture-6", "태양광-0과null", fresh, "missing", false, "bad", true),
+                    row("fixture-7", "태양광-그시각행없음", fresh, "missing", true, "bad", true),
+                    row("fixture-8", "태양광-오래됨", stale, "missing", false, "bad", true));
             return List.of(row("A", "수거기-정상", fresh, "is_error", false),
                     row("B", "수거기-오래됨", stale, "is_error", false),
                     row("C", "수거기-오류보고", fresh, "is_error", true));
@@ -86,14 +86,14 @@ class DeviceHealthServiceTest {
         assertThat(devices).extracting(DeviceHealthService.Device::id,
                         DeviceHealthService.Device::type, DeviceHealthService.Device::status)
                 .containsExactly(
-                        tuple("2324", "building", "normal"),
-                        tuple("2312", "building", "no-receive"),   // 저장된 값 없음
-                        tuple("2305", "building", "error"),        // 음수 사용량
-                        tuple("483", "solar", "normal"),
-                        tuple("484", "solar", "no-receive"),       // 수신 기록이 없음
-                        tuple("485", "solar", "error"),            // 발전량 0 + 전압 null
-                        tuple("486", "solar", "no-receive"),       // 그 시각 행이 아직 없음
-                        tuple("487", "solar", "no-receive"),       // 값이 이상해도 오래되면 미수신이 먼저
+                        tuple("fixture-1", "building", "normal"),
+                        tuple("fixture-2", "building", "no-receive"),   // 저장된 값 없음
+                        tuple("fixture-3", "building", "error"),        // 음수 사용량
+                        tuple("fixture-4", "solar", "normal"),
+                        tuple("fixture-5", "solar", "no-receive"),       // 수신 기록이 없음
+                        tuple("fixture-6", "solar", "error"),            // 발전량 0 + 전압 null
+                        tuple("fixture-7", "solar", "no-receive"),       // 그 시각 행이 아직 없음
+                        tuple("fixture-8", "solar", "no-receive"),       // 값이 이상해도 오래되면 미수신이 먼저
                         tuple("A", "pet", "normal"),
                         tuple("B", "pet", "no-receive"),
                         tuple("C", "pet", "error"));
@@ -102,18 +102,32 @@ class DeviceHealthServiceTest {
         assertThat(devices.get(10).reason()).isEqualTo("수거기가 오류 상태를 보고했습니다.");
     }
 
-    /**
-     * 호출이 한 번 실패했어도 값이 저장돼 있으면 정상이다. 실패 여부는 미수신 사유 문구에만 쓴다
-     * (PET 상태 수집이 429 로 실패한 뒤 곧바로 성공해도 40대가 전부 미수신으로 잡히던 문제).
-     */
+    /** 수거 실적을 판정 근거로 쓰는지 검증한다. */
+    @Test void petUsesCollectionRecordsNotTheStatusSnapshot() {
+        var jdbc = mock(NamedParameterJdbcTemplate.class);
+        var sqls = new java.util.ArrayList<String>();
+        when(jdbc.queryForList(anyString(), anyMap())).thenAnswer(call -> {
+            sqls.add(call.getArgument(0));
+            return List.of();
+        });
+        when(jdbc.queryForList(anyString(), anyMap(), eq(Boolean.class))).thenReturn(List.of(false));
+
+        service(jdbc).devices();
+
+        String pet = sqls.stream().filter(q -> q.contains("petlang_machine")).findFirst().orElseThrow();
+        assertThat(pet).contains("petlang_collection_daily").contains("total_quantity > 0");
+        assertThat(pet).doesNotContain("last_status_at");
+    }
+
+    /** 호출 실패가 저장된 정상값을 덮어쓰지 않는지 검증한다. */
     @Test void failedCallDoesNotOverrideStoredValues() {
         var jdbc = mock(NamedParameterJdbcTemplate.class);
         var fresh = LocalDateTime.now().minusHours(1);
         when(jdbc.queryForList(anyString(), anyMap())).thenAnswer(call -> {
             String sql = call.getArgument(0);
-            if (sql.contains("bems_stat_hourly")) return List.of(row("2324", "건물", fresh, "bad", false));
+            if (sql.contains("bems_stat_hourly")) return List.of(row("fixture-1", "건물", fresh, "bad", false));
             if (sql.contains("krems_plant"))
-                return List.of(row("483", "태양광", fresh, "missing", false, "bad", false));
+                return List.of(row("fixture-4", "태양광", fresh, "missing", false, "bad", false));
             return List.of(row("A", "수거기-값있음", fresh, "is_error", false),
                     row("B", "수거기-값없음", null, "is_error", false));
         });

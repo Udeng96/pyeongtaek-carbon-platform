@@ -13,24 +13,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 
-/**
- * 장비 한 대씩의 수신 상태. 데이터 건강도 카드와 데이터 모니터링 화면이 같은 목록을 쓴다.
- *
- * <p>판정 기준 (2026-09-28 사용자 결정)
- * <pre>
- *   미수신 : 값이 DB 에 저장되지 않은 경우. 수집 호출이 최종 실패(400·타임아웃 등)했거나,
- *            판정 시점에 그 장비의 값이 남아 있지 않다.
- *   오류   : 저장은 됐는데 값이 이상한 경우. 건물 사용량·태양광 전압의 음수,
- *            낮인데 발전량 0 이면서 인버터 전압도 없는 조합, PET 의 is_error.
- *   정상   : 나머지.
- * </pre>
- *
- * <p>"값이 크다"는 오류로 보지 않는다. 상한을 정할 근거가 없어서다
- * (해창중·성동초 가스가 누적 계량값처럼 들어오는 건 G1 업체 문의 중).
- *
- * <p>대상은 평택 BEMS 건물 · 평택 태양광(PV) · PET 수거기·설정된 운영 G3 IoT.
- * G1/G4는 현재 상태, G3는 저장된 원천 수신 이력으로 과거 조회도 지원한다.
- */
+/** 장비별 데이터 수신 상태 및 모니터링 요약. */
 @Service
 @RequiredArgsConstructor
 public class DeviceHealthService {
@@ -40,31 +23,30 @@ public class DeviceHealthService {
                          Double lat, Double lng) {}
 
     /** 히트맵 열 순서 — 화면의 COLUMN_TYPE_MAP 과 같은 순서여야 한다. */
-    public static final List<String> TYPES = List.of("building", "solar", "pet", "iot");
-    public static final List<String> COLUMNS = List.of("그린 빌딩", "태양광", "PET 수거기", "IoT");
+    public static final List<String> TYPES = List.of("building", "solar", "pet");
+    public static final List<String> COLUMNS = List.of("그린 빌딩", "태양광", "PET 수거기");
 
     private static final String NORMAL = "normal", ERROR = "error", INACTIVE = "no-receive";
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("MM-dd HH:mm:ss");
 
     @Value("${dashboard.data-health.inactive-threshold-hours}")
     private long inactiveThresholdHours;
-    /** PET 수거기는 수집 주기가 길어 기준이 따로다 */
-    @Value("${dashboard.data-health.pet-inactive-threshold-hours}")
-    private long petInactiveThresholdHours;
+    /** PET 수거 실적의 일 단위 미수신 기준. */
+    @Value("${dashboard.data-health.pet-inactive-threshold-days:7}")
+    private long petInactiveThresholdDays;
     @Value("${dashboard.data-health.solar-daytime-from-hour}")
     private int solarFromHour;
     @Value("${dashboard.data-health.solar-daytime-to-hour}")
     private int solarToHour;
 
     private final NamedParameterJdbcTemplate jdbc;
-    private final G3DataService g3;
 
     /**
      * 평택 건물별 마지막 수신 시각.
      *
      * <p>측정 시각이 아니라 저장 시각(synced_at)을 쓴다. BEMS API 가 하루치 24칸을 0 으로
      * 미리 채워 보내서, 값이 있는 마지막 칸을 고르면 언제나 23시(미래 시각)가 나오기 때문이다.
-     * 값이 하나도 없는 행(평택 40개의 electric 은 원본이 전부 NULL)은 수신으로 보지 않는다.
+     * 값이 하나도 없는 행은 수신으로 보지 않는다.
      */
     private static final String BEMS_SQL = """
         SELECT c.complex_code AS id, c.name, c.addr AS location, c.lat, c.lon AS lng,
@@ -88,7 +70,7 @@ public class DeviceHealthService {
      * <p>received_at 은 최근에 실제 값이 들어온 마지막 시각이다. 미수신 판정도 이 값으로
      * 하므로(건물·PET 와 같은 방식), 값이 한 번도 안 들어온 장비는 오류가 아니라 미수신이다.
      */
-    // 원천 발전량의 음수 부호는 유지하며 오류로 판정하지 않는다 (2026-09-28 사용자 확인).
+    // 원천 발전량의 음수 부호는 유지하며 오류로 판정하지 않는다.
     private static final String KREMS_SQL = """
         SELECT p.plant_seq::text AS id, p.plant_nm AS name,
                coalesce(p.addr, '') AS location, p.latitude AS lat, p.longitude AS lng,
@@ -105,11 +87,13 @@ public class DeviceHealthService {
         ORDER BY p.plant_nm
         """;
 
-    /** PET 수거기 — 상태표가 현재 스냅샷 한 행씩이라 그대로 읽는다 */
+    /** 수량이 있는 마지막 수거 실적을 수신 시각으로 사용한다. */
     private static final String PET_SQL = """
         SELECT m.machine_code AS id, m.name, coalesce(m.location, '') AS location,
                m.latitude AS lat, m.longitude AS lng,
-               s.last_status_at AS received_at, coalesce(s.is_error, false) AS is_error
+               (SELECT max(d.collection_date)::timestamp FROM g4.petlang_collection_daily d
+                WHERE d.machine_code = m.machine_code AND d.total_quantity > 0) AS received_at,
+               coalesce(s.is_error, false) AS is_error
         FROM g4.petlang_machine m
         LEFT JOIN g4.petlang_machine_status s ON s.machine_code = m.machine_code
         ORDER BY m.name
@@ -162,19 +146,18 @@ public class DeviceHealthService {
                     "태양광이 오류상태를 보고했습니다."));
         }
 
-        boolean petFailed = lastCallFailed("PET_STATUS");
-        LocalDateTime petDeadline = now.minusHours(petInactiveThresholdHours);
+        // 판정 근거가 수거 실적이므로 그 수집 작업의 성패를 본다.
+        boolean petFailed = lastCallFailed("PET_COLLECTION_HO");
+        LocalDateTime petDeadline = now.minusDays(petInactiveThresholdDays);
         for (var row : jdbc.queryForList(PET_SQL, Map.of())) {
-            // is_operational 은 쓰지 않는다. 40대 모두 true 인데 그중 상당수가 몇 달째 보고가 없다.
             var received = timestamp(row.get("received_at"));
             boolean missing = received == null || received.isBefore(petDeadline);
             devices.add(device("pet", row, received,
                     missing ? INACTIVE : flag(row, "is_error") ? ERROR : NORMAL,
                     petFailed ? "수집 API 응답을 받지 못해 저장된 값이 없습니다."
-                            : petInactiveThresholdHours + "시간 이상 데이터가 수신되지 않았습니다.",
+                            : petInactiveThresholdDays + "일 이상 수거 실적이 없습니다.",
                     "수거기가 오류 상태를 보고했습니다."));
         }
-        devices.addAll(g3.health(null,null,now));
         return devices;
     }
 
@@ -211,11 +194,11 @@ public class DeviceHealthService {
         return result;
     }
 
-    /** 오늘을 포함하지 않으면 저장된 G3 원천 이력으로만 조회한다. G1/G4 과거 상태는 재구성하지 않는다. */
+    /** 현재 상태를 제공하며 과거 구간만 조회하면 빈 결과를 반환한다. */
     public Map<String, Object> monitoring(LocalDate from, LocalDate to) {
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
         if (from != null && to != null && (today.isBefore(from) || today.isAfter(to))) {
-            return monitoring(g3.health(from,to,to.plusDays(1).atStartOfDay().minusNanos(1)));
+            return monitoring(List.of());
         }
         return monitoring();
     }

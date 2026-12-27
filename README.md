@@ -172,3 +172,22 @@ gradle bootJar
 ## 추가 코드 사례: 수집 데이터 보호
 
 [G1BuildingSyncService.java](modules/carbon-neutral-platform-api/src/main/java/com/pyeongtaek/carbon/service/G1BuildingSyncService.java)의 실제 개발 브랜치 변경을 반영했습니다. 페이지 조회 상한으로 끝없이 반복되는 요청을 방지하고, 빈 응답 또는 대상 지역이 없는 응답으로 기존 단지·발전소 데이터를 교체하지 않습니다. 기존 읽기 전용 검토 설정은 유지합니다.
+
+## 추가 코드 사례: 데이터 상태 판정
+
+[DeviceHealthService.java](modules/carbon-neutral-platform-api/src/main/java/com/pyeongtaek/carbon/service/DeviceHealthService.java) — 정상·오류·미수신을 저장된 실적과 상태로 구분합니다. 수거기 상태표의 마지막 갱신 시각 대신 수량이 있는 마지막 실적을 사용하고, 데이터 수집 실패는 미수신 사유 설명에만 반영합니다. 홈 요약과 모니터링 히트맵은 같은 장비 목록을 사용합니다.
+
+[DeviceHealthServiceTest.java](modules/carbon-neutral-platform-api/src/test/java/com/pyeongtaek/carbon/service/DeviceHealthServiceTest.java) — 최신 원본 테스트에는 수거 실적 조회 기준, 저장값 보존, 요약 집계 일치, 날짜 범위 검증이 포함되어 있습니다. 테스트 식별자는 가상 값입니다.
+
+```mermaid
+flowchart LR
+    A[저장된 수거 실적] --> B[수량이 있는 마지막 일자]
+    B --> C{수신 기록 존재 및 기간 유효?}
+    C -->|아니오| D[미수신]
+    C -->|예| E{오류 상태?}
+    E -->|예| F[오류]
+    E -->|아니오| G[정상]
+    D --> H[동일 장비 목록으로 요약·히트맵]
+    F --> H
+    G --> H
+```
